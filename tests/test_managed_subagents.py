@@ -350,14 +350,20 @@ async def test_main_tui_shows_task_lifecycle_without_child_output(status):
         assert entry.tool_name == "spawn_subagent"
         for phase in ("queued", "running", "waiting", "stopping"):
             run.status = phase
-            await pilot.pause(0.15)
+            for _ in range(40):
+                await pilot.pause(0.05)
+                if phase in entry.args:
+                    break
             assert phase in entry.args
             assert entry.status == "running"
             assert entry.spinner_timer is not None
         run.response = "PRIVATE CHILD TRANSCRIPT"
         run.error = "PRIVATE CHILD ERROR"
         run.status = status
-        await pilot.pause(0.15)
+        for _ in range(40):
+            await pilot.pause(0.05)
+            if status in entry.args:
+                break
         assert status in entry.args
         assert entry.status == ("success" if status == "success" else "error")
         assert entry.spinner_timer is None
