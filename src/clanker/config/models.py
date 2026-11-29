@@ -643,7 +643,6 @@ def create_llm_from_config(model_config: ModelConfig):
 
         if model_config.reasoning_effort:
             kwargs["reasoning_effort"] = model_config.reasoning_effort
-            kwargs["reasoning"] = {"effort": model_config.reasoning_effort}
         if model_config.uses_copilot_responses_api:
             from clanker.agent.responses import StreamingResponsesModel
 

@@ -10,6 +10,7 @@ from typing import Any
 from rich.text import Text
 from textual import events
 from textual.app import ComposeResult
+from textual.await_complete import AwaitComplete
 from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen
 from textual.widgets import Button, Input, SelectionList, Static
@@ -20,6 +21,7 @@ logger = get_logger("ui.task_prompt")
 
 
 class TaskPromptScreen(ModalScreen[dict[str, Any]]):
+    AUTO_FOCUS = "#question-options"
     BINDINGS = [("escape", "cancel", "Cancel task question")]
     DEFAULT_CSS = """
     TaskPromptScreen { align: center middle; }
@@ -52,6 +54,7 @@ class TaskPromptScreen(ModalScreen[dict[str, Any]]):
         self.allow_cancel = allow_cancel
         self.preface = preface
         self._cancel_pending = False
+        self._on_result: Callable[[dict[str, Any] | None], None] | None = None
 
     def compose(self) -> ComposeResult:
         with Vertical(id="task-question"):
@@ -145,6 +148,11 @@ class TaskPromptScreen(ModalScreen[dict[str, Any]]):
             return
         self.dismiss({"selected": answers, "cancelled": False})
 
+    def dismiss(self, result: dict[str, Any] | None = None) -> AwaitComplete:
+        if self._on_result is not None:
+            self._on_result(result)
+        return super().dismiss(result)
+
     def action_cancel(self) -> None:
         if not self.allow_cancel:
             return
@@ -188,11 +196,15 @@ def show_prompt_modal(
     answered = threading.Event()
 
     def receive(result: dict[str, Any] | None) -> None:
+        if answered.is_set():
+            return
         if result is not None and isinstance(result, dict):
             response.append(result)
         else:
             response.append({"selected": [], "cancelled": True})
         answered.set()
+
+    screen._on_result = receive
 
     if app is None or not getattr(app, "is_running", True):
         return {"selected": [], "cancelled": True}
@@ -207,6 +219,8 @@ def show_prompt_modal(
 
     seen_on_stack = False
     while not answered.wait(0.05):
+        if answered.is_set():
+            break
         if not getattr(app, "is_running", True):
             return {"selected": [], "cancelled": True}
         loop = getattr(app, "_loop", None)
@@ -217,6 +231,8 @@ def show_prompt_modal(
             if screen in stack:
                 seen_on_stack = True
             elif seen_on_stack:
+                if answered.is_set():
+                    break
                 return {"selected": [], "cancelled": True}
         if getattr(screen, "_dismiss_received", False) or getattr(screen, "is_dismissed", False):
             seen_on_stack = True

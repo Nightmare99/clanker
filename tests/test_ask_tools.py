@@ -540,9 +540,9 @@ class TestTaskPromptModal:
                     allow_cancel=True,
                 )
             )
-            for _ in range(100):
+            for _ in range(150):
                 await pilot.pause(0.02)
-                if isinstance(app.screen, TaskPromptScreen):
+                if isinstance(app.screen, TaskPromptScreen) and app.screen.is_mounted:
                     break
 
             # Toggle Alpha (space), navigate down to Beta, toggle Beta (space), press enter to submit
@@ -553,6 +553,40 @@ class TestTaskPromptModal:
             await pilot.press("space")
             await pilot.pause(0.02)
             await pilot.press("enter")
+            result = await pending
+            assert result == {"selected": ["Alpha", "Beta"], "cancelled": False}
+
+    @pytest.mark.asyncio
+    async def test_dismiss_delivers_result_before_screen_stack_pop(self) -> None:
+        import asyncio
+
+        from textual.app import App
+
+        from clanker.ui.task_prompt import TaskPromptScreen, show_prompt_modal
+
+        app: App[object] = App()
+        async with app.run_test(size=(80, 28)) as pilot:
+            pending = asyncio.create_task(
+                asyncio.to_thread(
+                    show_prompt_modal,
+                    app,
+                    "clanker",
+                    "Pick options",
+                    ["Alpha", "Beta"],
+                    multi_select=True,
+                    allow_other=False,
+                    allow_cancel=True,
+                )
+            )
+            for _ in range(150):
+                await pilot.pause(0.02)
+                if isinstance(app.screen, TaskPromptScreen) and app.screen.is_mounted:
+                    break
+
+            # Wait past at least one 50ms poll so seen_on_stack is True on the worker thread,
+            # then dismiss without draining call_next first.
+            await asyncio.sleep(0.08)
+            cast(TaskPromptScreen, app.screen).dismiss({"selected": ["Alpha", "Beta"], "cancelled": False})
             result = await pending
             assert result == {"selected": ["Alpha", "Beta"], "cancelled": False}
 

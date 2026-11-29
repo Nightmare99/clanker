@@ -130,8 +130,20 @@ def test_other_openai_compatible_payloads(monkeypatch, provider):
     payload = model._get_request_payload([HumanMessage(content='Hello')])
     if provider == 'GitHubCopilot':
         assert payload['reasoning']['effort'] == 'high'
+        assert 'reasoning_effort' not in payload
     else:
         assert payload['reasoning_effort'] == 'high'
+
+
+def test_copilot_chat_completions_payload_omits_responses_reasoning_dict():
+    config = ModelConfig(
+        name='test-claude', provider='GitHubCopilot', model='claude-sonnet-4.6', reasoning_effort='high',
+    )
+    with patch('clanker.config.copilot_auth.get_valid_copilot_token', return_value='test-token'):
+        model = create_llm_from_config(config)
+    payload = model._get_request_payload([HumanMessage(content='Hello')])
+    assert payload['reasoning_effort'] == 'high'
+    assert 'reasoning' not in payload
 
 
 def test_update_rejects_unsupported_effort_without_saving():
